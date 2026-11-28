@@ -1,6 +1,5 @@
-//! Arranque automático al iniciar sesión mediante
-//! `~/.config/autostart/ez-droid-share.desktop` (estándar XDG, lo respetan
-//! KDE, GNOME, XFCE, etc.).
+//! Start at login through `~/.config/autostart/ez-droid-share.desktop`
+//! (the XDG standard honored by KDE, GNOME, XFCE and others).
 
 use std::path::PathBuf;
 
@@ -8,7 +7,7 @@ fn desktop_file() -> Option<PathBuf> {
     directories::BaseDirs::new().map(|d| d.config_dir().join("autostart").join("ez-droid-share.desktop"))
 }
 
-/// Crea o borra la entrada de arranque automático según `enabled`.
+/// Creates or removes the autostart entry according to `enabled`.
 pub fn sync(enabled: bool) -> std::io::Result<()> {
     let Some(path) = desktop_file() else { return Ok(()) };
     if !enabled {
@@ -22,7 +21,7 @@ pub fn sync(enabled: bool) -> std::io::Result<()> {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=ez-droid-share\n\
-         Comment=Recibe archivos por Quick Share en segundo plano\n\
+         Comment=Receive files over Quick Share in the background\n\
          Exec=\"{}\" --background\n\
          Icon=ez-droid-share\n\
          Terminal=false\n\

@@ -1,5 +1,5 @@
-//! Una sola instancia: si la app ya está abierta (p. ej. por el arranque
-//! automático) y la vuelves a abrir desde el menú, se muestra la existente.
+//! Single instance: if the app is already running (e.g. started at login)
+//! and you open it again from the menu, the existing window is shown.
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -21,27 +21,27 @@ pub struct Instance {
 }
 
 impl Instance {
-    /// Le da al hilo del socket el contexto de egui para poder despertar la ventana.
+    /// Gives the socket thread the egui context so it can wake the window up.
     pub fn attach(&self, ctx: egui::Context) {
         *self.ctx.lock().unwrap() = Some(ctx);
     }
 }
 
-/// Devuelve `None` si ya había otra instancia (y le pidió mostrarse).
+/// Returns `None` if another instance was already running (and asks it to show up).
 pub fn acquire(tx: Sender<TrayMsg>, background: bool) -> Option<Instance> {
     let path = socket_path();
     if let Ok(mut stream) = UnixStream::connect(&path) {
         if !background {
             let _ = stream.write_all(b"show");
         }
-        tracing::info!("ez-droid-share ya está abierto");
+        tracing::info!("ez-droid-share is already running");
         return None;
     }
     let _ = std::fs::remove_file(&path);
     let listener = match UnixListener::bind(&path) {
         Ok(l) => l,
         Err(e) => {
-            tracing::warn!("no se pudo crear {}: {e}", path.display());
+            tracing::warn!("couldn't create {}: {e}", path.display());
             return Some(Instance {
                 ctx: Arc::new(Mutex::new(None)),
             });

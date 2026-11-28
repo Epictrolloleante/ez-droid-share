@@ -1,4 +1,4 @@
-//! Anuncio y búsqueda de equipos Quick Share por mDNS.
+//! Advertising and discovery of Quick Share devices via mDNS.
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -13,8 +13,8 @@ pub struct Mdns {
     registered: Option<String>,
 }
 
-/// Interfaces virtuales donde no tiene sentido anunciarse (Docker, VPNs, VMs).
-/// Anunciarse ahí solo agrega IPs inalcanzables para el teléfono.
+/// Virtual interfaces where advertising makes no sense (Docker, VPNs, VMs).
+/// Advertising there only adds IPs the phone can't reach.
 pub(crate) fn is_virtual(name: &str) -> bool {
     const PREFIXES: [&str; 11] = [
         "docker",
@@ -50,7 +50,7 @@ impl Mdns {
         })
     }
 
-    /// Anuncia el servicio y devuelve lo anunciado (lo usa el respondedor unicast).
+    /// Advertises the service and returns what was advertised (used by the unicast responder).
     pub fn advertise(&mut self, endpoint_id: &str, info: &EndpointInfo, port: u16) -> Result<crate::unicast::Advert> {
         self.unadvertise();
         let instance = endpoint::mdns_instance_name(endpoint_id);
@@ -66,7 +66,7 @@ impl Mdns {
             .enable_addr_auto();
         let fullname = service.get_fullname().to_string();
         self.daemon.register(service).map_err(mdns_err)?;
-        tracing::info!(%fullname, port, "anunciando por mDNS");
+        tracing::info!(%fullname, port, "advertising via mDNS");
         self.registered = Some(fullname);
         Ok(crate::unicast::Advert {
             instance,
@@ -98,8 +98,8 @@ impl Drop for Mdns {
     }
 }
 
-/// Convierte un servicio resuelto en un dispositivo, ignorando el nuestro y
-/// los que están en modo oculto (no traen nombre).
+/// Converts a resolved service into a device, ignoring our own and those in
+/// hidden mode (they carry no name).
 pub fn to_remote_device(svc: &mdns_sd::ResolvedService, own_endpoint_id: &str) -> Option<RemoteDevice> {
     let instance = svc.fullname.split('.').next()?;
     let endpoint_id = endpoint::endpoint_id_from_instance(instance)?;

@@ -1,14 +1,14 @@
-//! Señal BLE que "despierta" a los Android cercanos.
+//! BLE beacon that "wakes up" nearby Android devices.
 //!
-//! Android no anuncia su servicio mDNS de Quick Share todo el tiempo: lo hace
-//! cuando ve un anuncio BLE con UUID de servicio 0xFE2C y datos que empiezan
-//! con `FC 12 8E 01 42 00…`. Es el mismo anuncio que emite el teléfono cuando
-//! busca a quién compartir (y que provoca el aviso "un dispositivo cercano
-//! está compartiendo"). Lo emitimos mientras buscamos destinos.
+//! Android doesn't advertise its Quick Share mDNS service all the time: it does
+//! so when it sees a BLE advertisement with service UUID 0xFE2C and data starting
+//! with `FC 12 8E 01 42 00…`. It's the same advertisement a phone emits while
+//! looking for someone to share with (the one that triggers the "a nearby device
+//! is sharing" notification). We emit it while searching for targets.
 
 use crate::error::Result;
 
-/// Prefijo fijo de los datos de servicio; luego van 10 bytes aleatorios.
+/// Fixed service data prefix, followed by 10 random bytes.
 pub const SERVICE_DATA_PREFIX: [u8; 14] = [0xfc, 0x12, 0x8e, 0x01, 0x42, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 pub fn service_data() -> Vec<u8> {
@@ -22,7 +22,7 @@ mod imp {
     use super::*;
     use crate::error::Error;
 
-    /// Mientras exista, BlueZ mantiene el anuncio activo.
+    /// BlueZ keeps the advertisement active while this exists.
     pub struct Beacon {
         _handle: bluer::adv::AdvertisementHandle,
         _session: bluer::Session,
@@ -36,18 +36,18 @@ mod imp {
         let session = bluer::Session::new().await.map_err(ble_err)?;
         let adapter = session.default_adapter().await.map_err(ble_err)?;
         if !adapter.is_powered().await.map_err(ble_err)? {
-            return Err(Error::Ble("el Bluetooth está apagado".into()));
+            return Err(Error::Ble("Bluetooth is turned off".into()));
         }
         let uuid = bluer::Uuid::from_u128(0x0000fe2c_0000_1000_8000_00805f9b34fb);
-        // Sin lista de UUIDs: solo los datos de servicio, para caber en los
-        // 31 bytes de un anuncio BLE clásico (igual que hace Android).
+        // No UUID list, only the service data, to fit in the 31 bytes of a
+        // legacy BLE advertisement (same as Android does).
         let adv = bluer::adv::Advertisement {
             advertisement_type: bluer::adv::Type::Broadcast,
             service_data: [(uuid, service_data())].into_iter().collect(),
             ..Default::default()
         };
         let handle = adapter.advertise(adv).await.map_err(ble_err)?;
-        tracing::info!("anuncio BLE de Quick Share activo");
+        tracing::info!("Quick Share BLE advertisement active");
         Ok(Beacon {
             _handle: handle,
             _session: session,
@@ -63,7 +63,7 @@ mod imp {
     pub struct Beacon;
 
     pub async fn start_beacon() -> Result<Beacon> {
-        Err(Error::Ble("compilado sin soporte BLE".into()))
+        Err(Error::Ble("built without BLE support".into()))
     }
 }
 

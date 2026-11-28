@@ -1,10 +1,11 @@
-//! ez-droid-share: enviar y recibir archivos por Quick Share en Linux.
+//! ez-droid-share: send and receive files with Quick Share on Linux.
 //!
-//! Uso: `ez-droid-share [--background]`
-//!   --background   arranca oculto en la bandeja (lo usa el arranque automático)
+//! Usage: `ez-droid-share [--background]`
+//!   --background   start hidden in the tray (used by autostart)
 
 mod app;
 mod autostart;
+mod i18n;
 mod notify;
 mod settings;
 mod single_instance;
@@ -22,7 +23,7 @@ fn main() -> eframe::Result {
 
     let background = std::env::args().any(|a| a == "--background" || a == "--hidden");
 
-    // Si ya hay una instancia corriendo, solo le pedimos que se muestre.
+    // If an instance is already running, just ask it to show itself.
     let (tray_tx, tray_rx) = mpsc::channel();
     let Some(instance) = single_instance::acquire(tray_tx.clone(), background) else {
         return Ok(());
@@ -31,15 +32,15 @@ fn main() -> eframe::Result {
     let (settings, first_run) = settings::Settings::load();
     if first_run {
         if let Err(e) = settings.save() {
-            tracing::warn!("no se pudo guardar la configuración inicial: {e}");
+            tracing::warn!("couldn't save the initial settings: {e}");
         }
     }
     if let Err(e) = autostart::sync(settings.autostart) {
-        tracing::warn!("no se pudo configurar el arranque automático: {e}");
+        tracing::warn!("couldn't set up autostart: {e}");
     }
 
-    // En Wayland una app no puede ocultar su propia ventana; con XWayland sí.
-    // Lo necesitamos para "minimizar a la bandeja".
+    // On Wayland an app can't hide its own window; on XWayland it can.
+    // We need that for "minimize to tray".
     if std::env::var_os("DISPLAY").is_some() && std::env::var_os("EDS_FORCE_WAYLAND").is_none() {
         std::env::remove_var("WAYLAND_DISPLAY");
     }

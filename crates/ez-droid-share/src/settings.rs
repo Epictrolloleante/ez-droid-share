@@ -1,18 +1,18 @@
-//! Ajustes de la app, guardados en `~/.config/ez-droid-share/config.toml`.
+//! App settings, stored in `~/.config/ez-droid-share/config.toml`.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Medio por el que se transfieren los archivos.
+/// How files are transferred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Medium {
-    /// Red local (Wi-Fi o cable). El teléfono y la PC deben estar en la misma red.
+    /// Local network (Wi-Fi or cable). Phone and PC must be on the same network.
     #[default]
     Wifi,
-    /// Bluetooth clásico. Aún no implementado: el protocolo de Google para este
-    /// medio no está documentado públicamente.
+    /// Classic Bluetooth. Not implemented yet: Google's protocol for this
+    /// medium isn't publicly documented.
     Bluetooth,
 }
 
@@ -21,14 +21,16 @@ pub enum Medium {
 pub struct Settings {
     pub device_name: String,
     pub download_dir: PathBuf,
-    /// Puerto TCP fijo para recibir (hay que abrirlo en el firewall).
+    /// Fixed TCP port for receiving (must be open in the firewall).
     pub port: u16,
     pub visible: bool,
     pub medium: Medium,
-    /// Abrir la app (oculta en la bandeja) al iniciar sesión.
+    /// Start the app (hidden in the tray) at login.
     pub autostart: bool,
-    /// Al cerrar la ventana, ocultarla en la bandeja en lugar de salir.
+    /// Closing the window hides it in the tray instead of quitting.
     pub minimize_to_tray: bool,
+    /// UI language code (`en`, `es`, …) or `auto` to follow the system.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -41,6 +43,7 @@ impl Default for Settings {
             medium: Medium::Wifi,
             autostart: true,
             minimize_to_tray: true,
+            language: "auto".into(),
         }
     }
 }
@@ -50,10 +53,10 @@ pub fn default_device_name() -> String {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Mi PC Linux".into())
+        .unwrap_or_else(|| "Linux PC".into())
 }
 
-/// La carpeta de Descargas del usuario (respeta `XDG_DOWNLOAD_DIR`).
+/// The user's Downloads folder (honors `XDG_DOWNLOAD_DIR`).
 pub fn default_download_dir() -> PathBuf {
     directories::UserDirs::new()
         .and_then(|d| d.download_dir().map(PathBuf::from))
@@ -66,7 +69,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// Carga los ajustes. Devuelve también si es la primera vez que se abre.
+    /// Loads the settings. Also returns whether this is the first run.
     pub fn load() -> (Self, bool) {
         let Some(path) = config_path() else {
             return (Self::default(), true);
@@ -75,7 +78,7 @@ impl Settings {
             Ok(text) => match toml::from_str(&text) {
                 Ok(s) => (s, false),
                 Err(e) => {
-                    tracing::warn!("config.toml inválido ({e}); se usan valores por defecto");
+                    tracing::warn!("invalid config.toml ({e}); using defaults");
                     (Self::default(), false)
                 }
             },
@@ -90,6 +93,14 @@ impl Settings {
         }
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
         std::fs::write(path, text)
+    }
+
+    /// The UI language: the chosen one, or the system's (English if unsupported).
+    pub fn lang(&self) -> crate::i18n::Lang {
+        match self.language.as_str() {
+            "auto" | "" => crate::i18n::Lang::detect(),
+            code => crate::i18n::Lang::from_code(code).unwrap_or_else(crate::i18n::Lang::detect),
+        }
     }
 
     pub fn core_config(&self) -> ez_droid_share_core::Config {

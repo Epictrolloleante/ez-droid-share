@@ -1,65 +1,83 @@
 <div align="center">
 
-<img src="assets/ez-droid-share.svg" width="112" alt="ícono de ez-droid-share">
+<img src="assets/ez-droid-share.svg" width="112" alt="ez-droid-share icon">
 
 # ez-droid-share
 
-**Quick Share para Linux.** Envía y recibe archivos entre tu PC y tu teléfono Android,
-sin cables, sin nube y sin instalar nada en el teléfono.
+**Quick Share for Linux.** Send and receive files between your PC and your Android phone —
+no cables, no cloud, nothing to install on the phone.
 
-[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-10b981.svg)](LICENSE)
-![Rust](https://img.shields.io/badge/hecho%20con-Rust-dea584.svg)
-![Linux](https://img.shields.io/badge/plataforma-Linux-0ea5e9.svg)
-![Estado](https://img.shields.io/badge/estado-beta-f59e0b.svg)
+[![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/made%20with-Rust-dea584.svg)
+![Linux](https://img.shields.io/badge/platform-Linux-0ea5e9.svg)
+![Languages](https://img.shields.io/badge/languages-9-8b5cf6.svg)
+![Status](https://img.shields.io/badge/status-beta-f59e0b.svg)
 
-<img src="docs/screenshots/enviar.png" width="31%" alt="Pestaña Enviar">&nbsp;
-<img src="docs/screenshots/solicitud.png" width="31%" alt="Solicitud entrante con PIN">&nbsp;
-<img src="docs/screenshots/ajustes.png" width="31%" alt="Pestaña Ajustes">
+<img src="docs/screenshots/send.png" width="31%" alt="Send tab">&nbsp;
+<img src="docs/screenshots/request.png" width="31%" alt="Incoming request with PIN">&nbsp;
+<img src="docs/screenshots/settings.png" width="31%" alt="Settings tab">
 
 </div>
 
 ---
 
-## ¿Qué es?
+## What is it?
 
-Android trae **Quick Share** (antes *Nearby Share*) para mandar fotos, videos y
-documentos a dispositivos cercanos. Google solo publica la app para Windows y
-ChromeOS. **ez-droid-share** implementa el mismo protocolo desde cero en Rust,
-así que tu PC con Linux aparece en el menú *Compartir* de Android como cualquier
-otro dispositivo, y tú puedes mandarle archivos al teléfono desde la PC.
+Android ships **Quick Share** (formerly *Nearby Share*) to send photos, videos and
+documents to nearby devices, but Google only makes the desktop app for Windows and
+ChromeOS. **ez-droid-share** implements the same protocol from scratch in Rust, so
+your Linux PC shows up in Android's *Share* sheet like any other device, and you can
+send files from the PC to your phone.
 
-Todo viaja directo por tu red local, **cifrado de punta a punta** (UKEY2 +
-AES-256-CBC + HMAC-SHA256, el mismo esquema que usa Android). No pasa nada por
-servidores de Google ni de nadie más.
+Everything travels directly over your local network, **end-to-end encrypted**
+(UKEY2 + AES-256-CBC + HMAC-SHA256, the same scheme Android uses). Nothing goes
+through Google's servers or anyone else's.
 
-## Características
+## Features
 
-- 📥 **Recibir** archivos, enlaces y texto desde cualquier Android con Quick Share.
-- 📤 **Enviar** archivos de la PC al teléfono: arrástralos a la ventana o elígelos con el selector.
-- 🔔 **Notificaciones** con botones *Aceptar* / *Rechazar*. Puedes responder sin abrir la ventana.
-- 🔐 **PIN de verificación** de 4 dígitos, el mismo que muestra el teléfono, para confirmar con quién hablas.
-- 📡 **Despierta a los teléfonos cercanos** con la misma señal Bluetooth LE que usa Android, para que aparezcan sin que tengas que abrir «Recibir» en ellos.
-- 🧭 **Bandeja del sistema**: al cerrar la ventana se queda escuchando en segundo plano.
-- 🚀 **Arranque automático** al iniciar sesión (activado por defecto, se puede apagar).
-- ⚙️ **Configurable**: nombre visible, carpeta de descargas (por defecto *Descargas*), puerto fijo y visibilidad.
-- 🛡️ **Seguro con lo que recibe**: limpia los nombres de archivo (nada de `../../`), nunca sobrescribe (`foto (1).jpg`) y borra los archivos a medias si la transferencia se cancela.
-- 📶 **Funciona aunque tu router bloquee el multicast.** Muchos routers no pasan el mDNS del cable al Wi-Fi y por eso la PC «desaparece» de Quick Share. ez-droid-share también contesta directo (unicast) a la IP del teléfono que pregunta.
-- 🐳 **Ignora interfaces virtuales** (Docker, VPN, VMs) al anunciarse, para que el teléfono no intente conectarse a IPs inalcanzables.
+- 📥 **Receive** files, links and text from any Android phone with Quick Share.
+- 📤 **Send** files from the PC to the phone: drag them onto the window or use the file picker.
+- 🔔 **Notifications** with *Accept* / *Decline* buttons, so you can answer without opening the window.
+- 🔐 **4-digit PIN**, the same one the phone shows, so you know who you're talking to.
+- 📡 **Wakes nearby phones up** with the same Bluetooth LE signal Android uses, so they show up without having to open "Receive" on them.
+- 📶 **Works even if your router blocks multicast.** Many routers don't pass mDNS from the wired network to Wi-Fi, which makes the PC "disappear" from Quick Share. ez-droid-share also answers directly (unicast) to the phone that asks.
+- 🌍 **Multilingual**: follows your system language, and you can pick another one in Settings (see [Languages](#languages)).
+- 🧭 **System tray**: closing the window keeps it listening in the background.
+- 🚀 **Starts at login** (on by default, can be turned off).
+- ⚙️ **Configurable**: visible name, download folder (*Downloads* by default), fixed port, visibility and language.
+- 🛡️ **Careful with what it receives**: sanitizes file names (no `../../`), never overwrites (`photo (1).jpg`) and deletes half-written files if a transfer is cancelled.
+- 🐳 **Ignores virtual interfaces** (Docker, VPNs, VMs) when announcing itself, so the phone doesn't try unreachable IPs.
 
-## Instalación
+## Languages
 
-### 1. Dependencias de compilación
+The interface is available in **English, Español, Português, Français, Deutsch,
+Italiano, Русский, 简体中文 and 日本語**. It uses your system language
+automatically (`LANGUAGE` / `LANG`) and falls back to English; you can also choose
+one in **Settings → 🌐 Language**. The picker always shows the globe icon, the word
+"Language" and each language's English name (e.g. *日本語 (Japanese)*), so you can find
+your way back even after switching to a language you can't read.
 
-| Distro | Comando |
+<p align="center"><img src="docs/screenshots/languages.png" alt="The app in Spanish, Japanese and Chinese"></p>
+
+Translations live in [`crates/ez-droid-share/src/i18n.rs`](crates/ez-droid-share/src/i18n.rs).
+Each language is a complete table, so a missing string is a compile error. Fixes and
+new languages are welcome.
+
+## Installation
+
+### 1. Build dependencies
+
+| Distro | Command |
 |---|---|
 | Arch / CachyOS / Manjaro | `sudo pacman -S --needed rust protobuf dbus pkgconf` |
 | Debian / Ubuntu | `sudo apt install cargo protobuf-compiler libdbus-1-dev pkg-config` |
 | Fedora | `sudo dnf install cargo protobuf-compiler dbus-devel pkgconf-pkg-config` |
 
-En tiempo de ejecución usa **BlueZ** (Bluetooth, opcional) y **xdg-desktop-portal**
-(para el selector de archivos), que ya vienen en cualquier escritorio moderno.
+At runtime it uses **BlueZ** (Bluetooth, optional) and **xdg-desktop-portal** (for the
+file picker), which every modern desktop already has. For Chinese and Japanese, a CJK
+font such as *Noto Sans CJK* is recommended.
 
-### 2. Compilar e instalar
+### 2. Build and install
 
 ```bash
 git clone https://github.com/Epictrolloleante/ez-droid-share.git
@@ -67,19 +85,19 @@ cd ez-droid-share
 ./install.sh
 ```
 
-El instalador **no usa sudo**. Hace esto:
+The installer **doesn't need sudo**. It:
 
-1. Compila en modo *release* e instala el binario en `~/.local/bin/ez-droid-share`.
-2. Agrega el ícono y el lanzador al menú de aplicaciones.
-3. Activa el **arranque automático** al iniciar sesión.
-4. Arranca la app en la bandeja del sistema.
+1. builds in release mode and installs the binary to `~/.local/bin/ez-droid-share`;
+2. adds the icon and launcher to your application menu;
+3. enables **start at login**;
+4. starts the app in the system tray.
 
-Para desinstalar: `./install.sh --uninstall`.
+To uninstall: `./install.sh --uninstall`.
 
-### 3. Abrir el puerto en el firewall (solo si usas uno)
+### 3. Open the port in your firewall (only if you use one)
 
-Para **recibir**, el teléfono necesita conectarse a tu PC. Si tienes `ufw` o
-`firewalld` activo, abre el puerto (por defecto **9310**) y mDNS:
+To **receive**, the phone has to connect to your PC. If `ufw` or `firewalld` is
+active, open the port (**9310** by default) and mDNS:
 
 ```bash
 # ufw
@@ -89,156 +107,156 @@ sudo ufw allow 9310/tcp && sudo ufw allow 5353/udp
 sudo firewall-cmd --permanent --add-port=9310/tcp --add-service=mdns && sudo firewall-cmd --reload
 ```
 
-Enviar no necesita abrir nada.
+Sending doesn't need anything opened.
 
-## Cómo se usa
+## Usage
 
-### Recibir del teléfono
+### Receiving from the phone
 
-1. Deja ez-droid-share abierto o en la bandeja, con el indicador **● Visible**.
-2. En el teléfono: **Compartir → Quick Share** y elige tu PC (aparece con el nombre de tu equipo).
-3. En la PC sale una notificación y una tarjeta con el **PIN**. Comprueba que coincida con el del teléfono y pulsa **Aceptar**.
-4. Los archivos quedan en tu carpeta de **Descargas** (o la que elijas en Ajustes). Los enlaces y textos se muestran en *Actividad* con botones para copiar o abrir.
+1. Keep ez-droid-share open or in the tray, with the **● Visible** badge on.
+2. On the phone: **Share → Quick Share** and pick your PC (it shows up with your computer's name).
+3. The PC shows a notification and a card with the **PIN**. Check it matches the phone's and press **Accept**.
+4. Files land in your **Downloads** folder (or the one you choose in Settings). Links and text appear under *Activity* with buttons to copy or open them.
 
-<p align="center"><img src="docs/screenshots/solicitud.png" width="360" alt="Solicitud entrante"></p>
+<p align="center"><img src="docs/screenshots/request.png" width="360" alt="Incoming request"></p>
 
-### Enviar al teléfono
+### Sending to the phone
 
-1. Abre la pestaña **Enviar**.
-2. **Arrastra archivos** a la ventana o pulsa **Elegir archivos…**.
-3. Tu teléfono aparece en *Dispositivos cercanos*. Pulsa **Enviar ➜**.
-4. Acepta en el teléfono. El progreso se ve en la pestaña **Actividad**.
+1. Open the **Send** tab.
+2. **Drag files** onto the window or press **Choose files…**.
+3. Your phone appears under *Nearby devices*. Press **Send ➜**.
+4. Accept on the phone. Progress is shown in the **Activity** tab.
 
-> Si el teléfono no aparece, abre Quick Share en él y toca **Recibir**, o pon su
-> visibilidad en **Todos**. En modo *Solo contactos* Android se anuncia sin
-> nombre, y sin una cuenta de Google no hay forma de saber quién es.
+> If the phone doesn't show up, open Quick Share on it and tap **Receive**, or set its
+> visibility to **Everyone**. In *Contacts only* mode Android announces itself without a
+> name, and there's no way to know who it is without a Google account.
 
-<p align="center"><img src="docs/screenshots/actividad.png" width="360" alt="Pestaña Actividad"></p>
+<p align="center"><img src="docs/screenshots/activity.png" width="360" alt="Activity tab"></p>
 
-### Ajustes
+### Settings
 
-| Ajuste | Por defecto | Qué hace |
+| Setting | Default | What it does |
 |---|---|---|
-| Nombre visible | nombre de tu equipo | Cómo te ven los demás en Quick Share. |
-| Visible para otros | sí | Si está apagado, nadie puede enviarte archivos (tú sí puedes enviar). |
-| Guardar en | `~/Descargas` | Carpeta donde se guarda lo recibido. |
-| Compartir por | Wi-Fi | Medio de transferencia. *Solo Bluetooth* aparece como «próximamente» (ver [limitaciones](#limitaciones)). |
-| Puerto | 9310 | Puerto TCP fijo para recibir. Es fijo para que puedas abrirlo en el firewall. |
-| Abrir al iniciar sesión | sí | Arranca oculto en la bandeja al entrar a tu sesión. |
-| Minimizar a la bandeja | sí | Cerrar la ventana la esconde en la bandeja en lugar de salir. |
+| Visible name | your computer's name | How others see you in Quick Share. |
+| Visible to others | on | When off, nobody can send you files (you can still send). |
+| Language | automatic | Interface language; *Automatic* follows the system. |
+| Save to | your *Downloads* folder | Where received files go. |
+| Share via | Wi-Fi | Transfer medium. *Bluetooth only* is shown as "coming soon" (see [limitations](#limitations)). |
+| Port | 9310 | Fixed TCP port for receiving, so you can open it in your firewall. |
+| Open at login | on | Starts hidden in the tray when you log in. |
+| Minimize to the tray | on | Closing the window hides it in the tray instead of quitting. |
 
-Los ajustes se guardan en `~/.config/ez-droid-share/config.toml`.
+Settings are stored in `~/.config/ez-droid-share/config.toml`.
 
-### Desde la terminal
+### From the terminal
 
 ```bash
-ez-droid-share               # abre la ventana (o muestra la que ya está abierta)
-ez-droid-share --background  # arranca oculto en la bandeja
-RUST_LOG=ez_droid_share_core=debug ez-droid-share   # registro detallado del protocolo
+ez-droid-share               # opens the window (or shows the one already running)
+ez-droid-share --background  # starts hidden in the tray
+RUST_LOG=ez_droid_share_core=debug ez-droid-share   # detailed protocol log
 ```
 
-## Solución de problemas
+## Troubleshooting
 
 <details>
-<summary><b>El teléfono no ve mi PC</b></summary>
+<summary><b>The phone doesn't see my PC</b></summary>
 
-- PC y teléfono deben estar en la **misma red** (ojo con las redes de invitados y el «aislamiento de clientes» del router).
-- ¿La PC va por **cable** y el teléfono por **Wi-Fi**? Muchos routers no pasan el multicast del cable al Wi-Fi. Para eso ez-droid-share responde también por unicast; si usas otra app de Quick Share y «antes sí funcionaba», probablemente es esto.
-- Revisa el firewall (ver arriba): tienen que estar abiertos el **puerto TCP** y **5353/udp** (mDNS).
-- En el teléfono: **Bluetooth y Ubicación encendidos**. Android no busca dispositivos sin ellos, aunque la transferencia vaya por Wi-Fi.
-- En Quick Share del teléfono → *Uso de datos*: si está en **«Sin Internet»** no busca por la red Wi-Fi. Cámbialo a «Solo Wi-Fi».
-- Si otra app de Quick Share (Packet, RQuickShare) está abierta al mismo tiempo, el teléfono puede ver las dos; ciérrala para evitar confusiones.
+- PC and phone must be on the **same network** (watch out for guest networks and the router's "client isolation").
+- Is the PC on **cable** and the phone on **Wi-Fi**? Many routers don't pass multicast from cable to Wi-Fi. ez-droid-share also answers over unicast for exactly this; if you use another Quick Share app and "it used to work", this is probably why.
+- Check the firewall (see above): the **TCP port** and **5353/udp** (mDNS) must be open.
+- On the phone: **Bluetooth and Location on**. Android doesn't look for devices without them, even though the transfer goes over Wi-Fi.
+- In the phone's Quick Share → *Data usage*: if it's set to **"No internet"** it doesn't search the Wi-Fi network. Change it to "Wi-Fi only".
+- If another Quick Share app (Packet, RQuickShare) is open at the same time, the phone may see both; close it to avoid confusion.
 
 </details>
 
 <details>
-<summary><b>Mi PC no ve el teléfono</b></summary>
+<summary><b>My PC doesn't see the phone</b></summary>
 
-- Abre Quick Share en el teléfono y toca **Recibir**: así se anuncia aunque no detecte la señal Bluetooth.
-- La señal BLE necesita **Bluetooth encendido en la PC** (`bluetoothctl show` → `Powered: yes`). Si no está, la app lo avisa abajo en la ventana.
-
-</details>
-
-<details>
-<summary><b>No veo el ícono en la bandeja</b></summary>
-
-La bandeja usa el estándar *StatusNotifierItem*. KDE Plasma, XFCE, Cinnamon y
-otros lo soportan de serie. En GNOME instala la extensión
-[AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/).
+- Open Quick Share on the phone and tap **Receive**: that makes it announce itself even if it doesn't pick up the Bluetooth signal.
+- The BLE signal needs **Bluetooth on in the PC** (`bluetoothctl show` → `Powered: yes`). If it isn't, the app tells you at the bottom of the window.
 
 </details>
 
 <details>
-<summary><b>¿Por qué la ventana usa XWayland?</b></summary>
+<summary><b>I don't see the tray icon</b></summary>
 
-En Wayland una aplicación no puede ocultar su propia ventana, y eso hace falta
-para «minimizar a la bandeja». Si prefieres Wayland nativo (y no usas la
-bandeja), arranca con `EDS_FORCE_WAYLAND=1 ez-droid-share`.
+The tray uses the *StatusNotifierItem* standard. KDE Plasma, XFCE, Cinnamon and
+others support it out of the box. On GNOME, install the
+[AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/) extension.
 
 </details>
 
-## Cómo funciona
+<details>
+<summary><b>Why does the window use XWayland?</b></summary>
+
+On Wayland an application can't hide its own window, and that's needed for
+"minimize to the tray". If you prefer native Wayland (and don't use the tray),
+start it with `EDS_FORCE_WAYLAND=1 ez-droid-share`.
+
+</details>
+
+## How it works
 
 ```
- Teléfono (emisor)                                   PC (receptor)
- ─────────────────                                   ─────────────
-  BLE 0xFE2C  ··· «alguien está compartiendo» ···▶   (opcional)
-  mDNS        ◀── _FC9F5ED42C8A._tcp (nombre, tipo, puerto) ── multicast + unicast
-  TCP connect ──────────────────────────────────────▶ :9310
-  ConnectionRequest + UKEY2 (ECDH P-256)  ◀────────▶  mismo PIN en ambos lados
-  ══════════════ todo lo demás va cifrado (AES-256-CBC + HMAC) ══════════════
-  PairedKeyEncryption / Result            ◀────────▶
-  Introduction (lista de archivos) ─────────────────▶ notificación → Aceptar
-                                    ◀──────────────── Response: ACCEPT
-  Payload chunks de 512 KiB ────────────────────────▶ ~/Descargas/…
-  Disconnection ────────────────────────────────────▶
+ Phone (sender)                                       PC (receiver)
+ ──────────────                                       ─────────────
+  BLE 0xFE2C  ··· "someone nearby is sharing" ···▶    (optional)
+  mDNS        ◀── _FC9F5ED42C8A._tcp (name, type, port) ── multicast + unicast
+  TCP connect ───────────────────────────────────────▶ :9310
+  ConnectionRequest + UKEY2 (ECDH P-256)  ◀─────────▶  same PIN on both sides
+  ══════════════ everything else is encrypted (AES-256-CBC + HMAC) ══════════════
+  PairedKeyEncryption / Result            ◀─────────▶
+  Introduction (file list) ──────────────────────────▶ notification → Accept
+                                    ◀───────────────── Response: ACCEPT
+  512 KiB payload chunks ────────────────────────────▶ ~/Downloads/…
+  Disconnection ─────────────────────────────────────▶
 ```
 
-El código está dividido en dos crates:
+The code is split into two crates:
 
-| Crate | Contenido |
+| Crate | Contents |
 |---|---|
-| [`ez-droid-share-core`](crates/ez-droid-share-core) | El protocolo, sin interfaz: mDNS (multicast y unicast), BLE, UKEY2, SecureMessage, payloads, recepción y envío. Se puede usar como librería. |
-| [`ez-droid-share`](crates/ez-droid-share) | La app gráfica ([egui](https://github.com/emilk/egui)), la bandeja ([ksni](https://github.com/iovxw/ksni)), las notificaciones y los ajustes. |
+| [`ez-droid-share-core`](crates/ez-droid-share-core) | The protocol, no UI: mDNS (multicast and unicast), BLE, UKEY2, SecureMessage, payloads, receiving and sending. Usable as a library. |
+| [`ez-droid-share`](crates/ez-droid-share) | The desktop app ([egui](https://github.com/emilk/egui)), tray ([ksni](https://github.com/iovxw/ksni)), notifications, settings and translations. |
 
-## Limitaciones
+## Limitations
 
-- **Transferencia solo por Wi-Fi / red local.** Android también puede transferir
-  por Bluetooth clásico, Wi-Fi Direct o un hotspot, pero esa parte del protocolo
-  no está documentada públicamente. Por eso «Solo Bluetooth» aparece en Ajustes
-  como *próximamente*. El Bluetooth sí se usa para despertar a los teléfonos cercanos.
-- **Visibilidad «Solo contactos»** no está soportada: requiere certificados
-  ligados a una cuenta de Google.
-- No envía **carpetas** completas ni texto suelto todavía, solo archivos.
-- Probado en ambos sentidos con Android 16 (Honor 200), en KDE Plasma 6 sobre
-  CachyOS, con la PC por cable y el teléfono por Wi-Fi. Los reportes con otros
-  equipos son bienvenidos en *Issues*.
+- **Transfers over Wi-Fi / local network only.** Android can also transfer over
+  classic Bluetooth, Wi-Fi Direct or a hotspot, but that part of the protocol isn't
+  publicly documented, which is why "Bluetooth only" appears in Settings as *coming
+  soon*. Bluetooth *is* used to wake up nearby phones.
+- **"Contacts only" visibility** isn't supported: it requires certificates tied to a
+  Google account.
+- It doesn't send whole **folders** or plain text yet, only files.
+- Tested in both directions with Android 16 (Honor 200) on KDE Plasma 6 / CachyOS, with
+  the PC on cable and the phone on Wi-Fi. Reports with other devices are welcome in *Issues*.
 
-## Desarrollo
+## Development
 
 ```bash
-cargo test                                   # pruebas unitarias + transferencia de punta a punta por localhost
-cargo run -p ez-droid-share                  # la app
-cargo run -p ez-droid-share-core --example cli -- discover          # buscar dispositivos
-cargo run -p ez-droid-share-core --example cli -- send pixel foto.jpg  # enviar
-cargo run -p ez-droid-share-core --example cli -- receive 9310        # recibir aceptando todo
+cargo test                                   # unit tests + an end-to-end transfer over localhost
+cargo run -p ez-droid-share                  # the app
+cargo run -p ez-droid-share-core --example cli -- discover          # find devices
+cargo run -p ez-droid-share-core --example cli -- send pixel photo.jpg # send
+cargo run -p ez-droid-share-core --example cli -- receive 9310        # receive, auto-accepting
 ```
 
-Las pruebas de `tests/loopback.rs` levantan dos instancias que se mandan archivos
-entre sí con el protocolo completo, y comprueban el contenido, el PIN y el caso de rechazo.
+`tests/loopback.rs` starts two instances that send files to each other with the full
+protocol, and checks the content, the PIN and the decline case.
 
-## Créditos
+## Credits
 
-- [**NearDrop**](https://github.com/grishka/NearDrop) de *grishka*: la documentación del
-  protocolo ([PROTOCOL.md](https://github.com/grishka/NearDrop/blob/master/PROTOCOL.md))
-  y la recopilación de los `.proto`, sin las cuales este proyecto no existiría.
-- [**RQuickShare**](https://github.com/Martichou/rquickshare) y [**Packet**](https://github.com/nozwock/packet):
-  la inspiración para llevar Quick Share a Linux.
-- Los archivos de [`proto/`](proto) vienen de Chromium y son © Google LLC bajo Apache-2.0.
+- [**NearDrop**](https://github.com/grishka/NearDrop) by *grishka*: the protocol write-up
+  ([PROTOCOL.md](https://github.com/grishka/NearDrop/blob/master/PROTOCOL.md)) and the
+  collected `.proto` files — this project wouldn't exist without them.
+- [**RQuickShare**](https://github.com/Martichou/rquickshare) and [**Packet**](https://github.com/nozwock/packet):
+  the inspiration to bring Quick Share to Linux.
+- The files in [`proto/`](proto) come from Chromium and are © Google LLC under Apache-2.0.
 
-ez-droid-share es un proyecto independiente, sin relación con Google.
-«Quick Share» y «Android» son marcas de Google LLC.
+ez-droid-share is an independent project, not affiliated with Google.
+"Quick Share" and "Android" are trademarks of Google LLC.
 
-## Licencia
+## License
 
 [MIT](LICENSE) © 2026 Pedro Reyes

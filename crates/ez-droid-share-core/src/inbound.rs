@@ -1,4 +1,4 @@
-//! Recepción: alguien se conectó a nuestro puerto para mandarnos archivos.
+//! Receiving: someone connected to our port to send us files.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -17,9 +17,9 @@ use crate::frames::{self, ResponseStatus};
 use crate::proto::share;
 use crate::service::Shared;
 use crate::session::{self, AbortOnDrop, Incoming, SharedWriter};
-use crate::transfer::{Direction, ReceivedText, Tracker, TransferItem, TransferState};
+use crate::transfer::{Direction, ItemKind, ReceivedText, Tracker, TransferItem, TransferState};
 
-/// Tiempo para que el usuario acepte antes de rechazar solo.
+/// How long the user has to accept before we reject automatically.
 const DECISION_TIMEOUT: Duration = Duration::from_secs(90);
 
 pub(crate) async fn run(shared: Arc<Shared>, id: u64, stream: TcpStream, peer: SocketAddr) {
@@ -42,8 +42,8 @@ struct IncomingFile {
     done: bool,
 }
 
-/// Archivos que se están escribiendo. Si la transferencia falla o se aborta,
-/// `Drop` borra los que quedaron incompletos.
+/// Files being written. If the transfer fails or is aborted, `Drop` deletes
+/// the incomplete ones.
 #[derive(Default)]
 struct PartialFiles(HashMap<i64, IncomingFile>);
 
@@ -128,9 +128,7 @@ async fn receive(
                                 .await
                                 .send_share(frames::response(ResponseStatus::UnsupportedAttachmentType))
                                 .await?;
-                            return Err(Error::Protocol(
-                                "el otro equipo envió un tipo de contenido no soportado (apps o Wi-Fi)".into(),
-                            ));
+                            return Err(Error::Unsupported);
                         }
                         describe_intro(tracker, &intro);
                         tracker.set_state(TransferState::AwaitingUser);
@@ -194,7 +192,7 @@ async fn receive(
 async fn next(inbox: &mut mpsc::Receiver<Result<Incoming>>) -> Result<Incoming> {
     match inbox.recv().await {
         Some(msg) => msg,
-        None => Err(Error::Protocol("la conexión se cerró".into())),
+        None => Err(Error::PeerClosed),
     }
 }
 
@@ -209,7 +207,7 @@ fn is_complete(files: &PartialFiles, texts: &HashMap<i64, share::TextMetadata>) 
     texts.is_empty() && files.0.values().all(|f| f.done)
 }
 
-/// Marca como terminada y espera un momento la desconexión ordenada del emisor.
+/// Marks the transfer as done and briefly waits for the sender's orderly disconnect.
 async fn finish_ok(tracker: &mut Tracker, inbox: &mut mpsc::Receiver<Result<Incoming>>) -> Result<()> {
     tracker.set_state(TransferState::Done);
     let _ = tokio::time::timeout(Duration::from_secs(3), async {
@@ -228,28 +226,30 @@ fn describe_intro(tracker: &mut Tracker, intro: &share::IntroductionFrame) {
         let size = f.size().max(0) as u64;
         tracker.t.items.push(TransferItem {
             name: f.name().to_string(),
+            kind: ItemKind::File,
             size,
         });
         tracker.t.bytes_total += size;
     }
     for t in &intro.text_metadata {
         let size = t.size().max(0) as u64;
-        let name = match t.r#type() {
-            share::text_metadata::Type::Url => "Enlace",
-            share::text_metadata::Type::PhoneNumber => "Número de teléfono",
-            share::text_metadata::Type::Address => "Dirección",
-            _ => "Texto",
+        let kind = match t.r#type() {
+            share::text_metadata::Type::Url => ItemKind::Link,
+            share::text_metadata::Type::PhoneNumber => ItemKind::PhoneNumber,
+            share::text_metadata::Type::Address => ItemKind::Address,
+            _ => ItemKind::Text,
         };
         tracker.t.items.push(TransferItem {
-            name: name.to_string(),
+            name: String::new(),
+            kind,
             size,
         });
         tracker.t.bytes_total += size;
     }
 }
 
-/// Espera la respuesta del usuario sin dejar de atender keep-alives ni una
-/// posible cancelación del otro lado.
+/// Waits for the user's answer while still handling keep-alives and a
+/// possible cancellation from the other side.
 async fn wait_for_decision(
     shared: &Arc<Shared>,
     id: u64,
@@ -304,20 +304,20 @@ async fn prepare_files(shared: &Arc<Shared>, files: &mut PartialFiles, intro: &s
     Ok(())
 }
 
-/// Limpia el nombre que mandó el otro equipo para que no pueda escribir fuera
-/// de la carpeta de descargas.
+/// Sanitizes the name sent by the other device so it can't write outside
+/// the download folder.
 pub fn sanitize_file_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let clean: String = base.chars().filter(|c| !c.is_control()).collect();
     let clean = clean.trim().trim_start_matches('.');
     if clean.is_empty() {
-        "archivo".to_string()
+        "file".to_string()
     } else {
         clean.to_string()
     }
 }
 
-/// Crea el archivo sin sobrescribir: `foto.jpg`, `foto (1).jpg`, ...
+/// Creates the file without overwriting: `photo.jpg`, `photo (1).jpg`, ...
 async fn create_unique(dir: &Path, name: &str) -> Result<(PathBuf, File)> {
     let name = sanitize_file_name(name);
     let (stem, ext) = match name.rfind('.') {
@@ -342,7 +342,7 @@ async fn create_unique(dir: &Path, name: &str) -> Result<(PathBuf, File)> {
             Err(e) => return Err(e.into()),
         }
     }
-    Err(Error::Protocol(format!("no se encontró un nombre libre para {name}")))
+    Err(Error::Protocol(format!("no free file name for {name}")))
 }
 
 #[cfg(test)]
@@ -353,7 +353,7 @@ mod tests {
     fn sanitize_blocks_path_traversal() {
         assert_eq!(sanitize_file_name("../../etc/passwd"), "passwd");
         assert_eq!(sanitize_file_name("C:\\x\\foto.jpg"), "foto.jpg");
-        assert_eq!(sanitize_file_name(".."), "archivo");
+        assert_eq!(sanitize_file_name(".."), "file");
         assert_eq!(sanitize_file_name(".bashrc"), "bashrc");
         assert_eq!(sanitize_file_name("IMG 001.jpg"), "IMG 001.jpg");
     }

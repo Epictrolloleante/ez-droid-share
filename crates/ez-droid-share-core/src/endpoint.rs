@@ -1,18 +1,18 @@
-//! Identidad de un dispositivo en Quick Share: endpoint ID, nombre de
-//! instancia mDNS y el bloque "endpoint info" (tipo de equipo + nombre).
+//! Device identity in Quick Share: endpoint ID, mDNS instance name and the
+//! "endpoint info" block (device type + name).
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rand::distributions::Alphanumeric;
 use rand::{Rng, RngCore};
 
-/// Tipo de servicio mDNS. `FC9F5ED42C8A` son los primeros 6 bytes de
+/// mDNS service type. `FC9F5ED42C8A` is the first 6 bytes of
 /// SHA256("NearbySharing").
 pub const SERVICE_TYPE: &str = "_FC9F5ED42C8A._tcp.local.";
 
-/// Service ID de Nearby Sharing (3 primeros bytes de SHA256("NearbySharing")).
+/// Nearby Sharing service ID (first 3 bytes of SHA256("NearbySharing")).
 const SERVICE_ID: [u8; 3] = [0xFC, 0x9F, 0x5E];
-/// Byte "PCP" con el que empieza el nombre de instancia.
+/// "PCP" byte the instance name starts with.
 const PCP: u8 = 0x23;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,13 +41,13 @@ impl DeviceType {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Unknown => "Dispositivo",
-            Self::Phone => "Teléfono",
+            Self::Unknown => "Device",
+            Self::Phone => "Phone",
             Self::Tablet => "Tablet",
-            Self::Laptop => "Computadora",
-            Self::Car => "Auto",
-            Self::Foldable => "Teléfono plegable",
-            Self::Xr => "Visor XR",
+            Self::Laptop => "Computer",
+            Self::Car => "Car",
+            Self::Foldable => "Foldable phone",
+            Self::Xr => "XR headset",
         }
     }
 
@@ -63,7 +63,7 @@ impl DeviceType {
     }
 }
 
-/// Genera un endpoint ID: 4 caracteres alfanuméricos aleatorios.
+/// Generates an endpoint ID: 4 random alphanumeric characters.
 pub fn random_endpoint_id() -> String {
     rand::thread_rng()
         .sample_iter(&Alphanumeric)
@@ -72,7 +72,7 @@ pub fn random_endpoint_id() -> String {
         .collect()
 }
 
-/// Nombre de la instancia mDNS: base64url de
+/// mDNS instance name: base64url of
 /// `0x23 | endpoint_id(4) | FC 9F 5E | 00 00`.
 pub fn mdns_instance_name(endpoint_id: &str) -> String {
     let mut b = Vec::with_capacity(10);
@@ -83,7 +83,7 @@ pub fn mdns_instance_name(endpoint_id: &str) -> String {
     URL_SAFE_NO_PAD.encode(b)
 }
 
-/// Extrae el endpoint ID de un nombre de instancia mDNS, si es de Quick Share.
+/// Extracts the endpoint ID from an mDNS instance name, if it's a Quick Share one.
 pub fn endpoint_id_from_instance(instance: &str) -> Option<String> {
     let b = b64_decode(instance)?;
     if b.len() < 10 || b[0] != PCP || b[5..8] != SERVICE_ID {
@@ -92,7 +92,7 @@ pub fn endpoint_id_from_instance(instance: &str) -> Option<String> {
     String::from_utf8(b[1..5].to_vec()).ok()
 }
 
-/// Decodifica base64 URL-safe aceptando con o sin relleno `=`.
+/// Decodes URL-safe base64, with or without `=` padding.
 pub fn b64_decode(s: &str) -> Option<Vec<u8>> {
     URL_SAFE_NO_PAD.decode(s.trim_end_matches('=')).ok()
 }
@@ -101,12 +101,12 @@ pub fn b64_encode(b: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(b)
 }
 
-/// Bloque "endpoint info": va en el TXT `n` del anuncio mDNS y en el
-/// `ConnectionRequest`.
+/// "Endpoint info" block: sent in the `n` TXT record of the mDNS advertisement
+/// and in the `ConnectionRequest`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndpointInfo {
     pub device_type: DeviceType,
-    /// `None` cuando el dispositivo está en modo oculto.
+    /// `None` when the device is in hidden mode.
     pub name: Option<String>,
 }
 
@@ -118,9 +118,9 @@ impl EndpointInfo {
         }
     }
 
-    /// Formato: 1 byte de bits (versión 3b | oculto 1b | tipo 3b | reservado 1b),
-    /// 16 bytes aleatorios (sal + llave de metadatos cifrados, sin uso fuera
-    /// de los servidores de Google), y el nombre con prefijo de longitud.
+    /// Format: 1 bit-field byte (version 3b | hidden 1b | type 3b | reserved 1b),
+    /// 16 random bytes (salt + encrypted metadata key, unused outside Google's
+    /// servers), and the length-prefixed name.
     pub fn encode(&self) -> Vec<u8> {
         let hidden = self.name.is_none();
         let mut out = Vec::with_capacity(18 + 64);
@@ -176,12 +176,12 @@ mod tests {
 
     #[test]
     fn decodes_packet_advertisement() {
-        // TXT `n` real capturado de Packet en la red ("Epic-Desktop", laptop).
+        // Real `n` TXT record captured from Packet on the network ("Epic-Desktop", laptop).
         let raw = b64_decode("BvUDFo6_RQ5YWNbdMY45N6cMRXBpYy1EZXNrdG9w").unwrap();
         let info = EndpointInfo::decode(&raw).unwrap();
         assert_eq!(info.device_type, DeviceType::Laptop);
         assert_eq!(info.name.as_deref(), Some("Epic-Desktop"));
-        // Nombre de instancia real de ese mismo anuncio.
+        // Real instance name from that same advertisement.
         assert!(endpoint_id_from_instance("I1hubUj8n14AAA").is_some());
     }
 

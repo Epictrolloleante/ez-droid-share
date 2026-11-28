@@ -1,8 +1,8 @@
-//! Criptografía del protocolo:
-//! - Intercambio de llaves UKEY2 (ECDH P-256 + HKDF-SHA256).
-//! - Derivación de llaves D2D / SecureMessage.
-//! - Cifrado de mensajes: AES-256-CBC + HMAC-SHA256 dentro de `SecureMessage`.
-//! - PIN de 4 dígitos que muestran ambos equipos.
+//! Protocol cryptography:
+//! - UKEY2 key exchange (ECDH P-256 + HKDF-SHA256).
+//! - D2D / SecureMessage key derivation.
+//! - Message encryption: AES-256-CBC + HMAC-SHA256 inside `SecureMessage`.
+//! - 4-digit PIN shown on both devices.
 
 use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit};
@@ -24,13 +24,13 @@ type HmacSha256 = Hmac<Sha256>;
 type Aes256CbcEnc = cbc::Encryptor<aes::Aes256>;
 type Aes256CbcDec = cbc::Decryptor<aes::Aes256>;
 
-/// Protocolo que se negocia en UKEY2 para la fase cifrada.
+/// Protocol negotiated in UKEY2 for the encrypted phase.
 pub const NEXT_PROTOCOL: &str = "AES_256_CBC-HMAC_SHA256";
 
 pub fn hkdf_sha256(ikm: &[u8], salt: &[u8], info: &[u8], len: usize) -> Vec<u8> {
     let hk = Hkdf::<Sha256>::new(Some(salt), ikm);
     let mut out = vec![0u8; len];
-    hk.expand(info, &mut out).expect("longitud HKDF válida");
+    hk.expand(info, &mut out).expect("valid HKDF length");
     out
 }
 
@@ -44,7 +44,7 @@ pub fn random_bytes(n: usize) -> Vec<u8> {
     v
 }
 
-/// Par de llaves efímero P-256 para el ECDH de UKEY2.
+/// Ephemeral P-256 key pair for the UKEY2 ECDH.
 pub struct Keypair {
     secret: EphemeralSecret,
     public: PublicKey,
@@ -57,13 +57,13 @@ impl Keypair {
         Self { secret, public }
     }
 
-    /// Llave pública serializada como `securemessage.GenericPublicKey`.
-    /// X e Y van como enteros big-endian con signo (complemento a dos, igual
-    /// que `BigInteger` de Java): si el bit alto está prendido se antepone 0x00.
+    /// Public key serialized as `securemessage.GenericPublicKey`.
+    /// X and Y are signed big-endian integers (two's complement, like Java's
+    /// `BigInteger`): if the high bit is set, a 0x00 byte is prepended.
     pub fn public_key_proto(&self) -> Vec<u8> {
         let p = self.public.to_encoded_point(false);
-        let x = signed_be(p.x().expect("punto no identidad"));
-        let y = signed_be(p.y().expect("punto no identidad"));
+        let x = signed_be(p.x().expect("non-identity point"));
+        let y = signed_be(p.y().expect("non-identity point"));
         sm::GenericPublicKey {
             r#type: sm::PublicKeyType::EcP256 as i32,
             ec_p256_public_key: Some(sm::EcP256PublicKey { x, y }),
@@ -72,7 +72,7 @@ impl Keypair {
         .encode_to_vec()
     }
 
-    /// ECDH y luego SHA-256 del secreto compartido (así lo define UKEY2).
+    /// ECDH followed by SHA-256 of the shared secret (as UKEY2 defines it).
     pub fn diffie_hellman(&self, peer: &PublicKey) -> [u8; 32] {
         let shared = self.secret.diffie_hellman(peer);
         Sha256::digest(shared.raw_secret_bytes()).into()
@@ -88,15 +88,15 @@ fn signed_be(v: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Normaliza un entero big-endian (posiblemente con 0x00 de signo o más
-/// corto) a exactamente 32 bytes.
+/// Normalizes a big-endian integer (possibly with a 0x00 sign byte, or
+/// shorter) to exactly 32 bytes.
 fn fixed32(v: &[u8]) -> Result<[u8; 32]> {
     let mut v = v;
     while v.len() > 32 && v[0] == 0 {
         v = &v[1..];
     }
     if v.len() > 32 {
-        return Err(Error::Protocol("coordenada EC de más de 32 bytes".into()));
+        return Err(Error::Protocol("EC coordinate longer than 32 bytes".into()));
     }
     let mut out = [0u8; 32];
     out[32 - v.len()..].copy_from_slice(v);
@@ -107,23 +107,23 @@ pub fn parse_public_key(generic_public_key: &[u8]) -> Result<PublicKey> {
     let gpk = sm::GenericPublicKey::decode(generic_public_key)?;
     let ec = gpk
         .ec_p256_public_key
-        .ok_or_else(|| Error::Protocol("la llave pública no es P-256".into()))?;
+        .ok_or_else(|| Error::Protocol("public key is not P-256".into()))?;
     let x = fixed32(&ec.x)?;
     let y = fixed32(&ec.y)?;
     let point = EncodedPoint::from_affine_coordinates(&x.into(), &y.into(), false);
-    Option::from(PublicKey::from_encoded_point(&point)).ok_or_else(|| Error::Protocol("punto P-256 inválido".into()))
+    Option::from(PublicKey::from_encoded_point(&point)).ok_or_else(|| Error::Protocol("invalid P-256 point".into()))
 }
 
-/// Resultado de UKEY2.
+/// UKEY2 output.
 pub struct Ukey2Output {
-    /// Se usa para calcular el PIN de verificación.
+    /// Used to compute the verification PIN.
     pub auth_string: Vec<u8>,
-    /// Semilla de las llaves de la fase cifrada.
+    /// Seed for the encrypted-phase keys.
     pub next_secret: Vec<u8>,
 }
 
-/// `m1` y `m2` son los `Ukey2Message` serializados (ClientInit y ServerInit),
-/// tal cual viajaron por el cable, sin el prefijo de longitud.
+/// `m1` and `m2` are the serialized `Ukey2Message`s (ClientInit and ServerInit),
+/// exactly as sent over the wire, without the length prefix.
 pub fn derive_ukey2(dhs: &[u8; 32], m1: &[u8], m2: &[u8]) -> Ukey2Output {
     let info = [m1, m2].concat();
     Ukey2Output {
@@ -134,13 +134,13 @@ pub fn derive_ukey2(dhs: &[u8; 32], m1: &[u8], m2: &[u8]) -> Ukey2Output {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// Quien recibe archivos (escucha en TCP y se anuncia por mDNS).
+    /// The receiving side (listens on TCP and advertises via mDNS).
     Server,
-    /// Quien envía archivos (se conecta).
+    /// The sending side (connects out).
     Client,
 }
 
-/// Llaves de la fase cifrada, ya acomodadas para un rol.
+/// Encrypted-phase keys, already arranged for one role.
 #[derive(Clone)]
 pub struct CipherKeys {
     pub encrypt: Vec<u8>,
@@ -176,8 +176,8 @@ pub fn derive_cipher_keys(next_secret: &[u8], role: Role) -> CipherKeys {
     }
 }
 
-/// PIN de 4 dígitos, mismo algoritmo que Chromium/Android
-/// (hash polinomial base 31 módulo 9973 sobre bytes con signo).
+/// 4-digit PIN, same algorithm as Chromium/Android
+/// (base-31 polynomial hash modulo 9973 over signed bytes).
 pub fn pin_code(auth_string: &[u8]) -> String {
     const MODULO: i32 = 9973;
     const BASE: i32 = 31;
@@ -191,8 +191,8 @@ pub fn pin_code(auth_string: &[u8]) -> String {
     format!("{:04}", hash.abs())
 }
 
-/// Cifra mensajes salientes. Cada mensaje lleva un número de secuencia
-/// propio que empieza en 1.
+/// Encrypts outgoing messages. Each message carries its own sequence
+/// number, starting at 1.
 pub struct Encryptor {
     key: Vec<u8>,
     hmac_key: Vec<u8>,
@@ -218,7 +218,7 @@ impl Encryptor {
 
         let iv = random_bytes(16);
         let body = Aes256CbcEnc::new_from_slices(&self.key, &iv)
-            .expect("llave/IV de 32/16 bytes")
+            .expect("32/16-byte key/IV")
             .encrypt_padded_vec_mut::<Pkcs7>(&d2d);
 
         let metadata = sg::GcmMetadata {
@@ -239,7 +239,7 @@ impl Encryptor {
         }
         .encode_to_vec();
 
-        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).expect("HMAC acepta cualquier llave");
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).expect("HMAC accepts any key");
         mac.update(&header_and_body);
         let signature = mac.finalize().into_bytes().to_vec();
 
@@ -251,7 +251,7 @@ impl Encryptor {
     }
 }
 
-/// Descifra y verifica mensajes entrantes, comprobando el orden de secuencia.
+/// Decrypts and verifies incoming messages, checking sequence order.
 pub struct Decryptor {
     key: Vec<u8>,
     hmac_key: Vec<u8>,
@@ -270,26 +270,26 @@ impl Decryptor {
     pub fn open(&mut self, data: &[u8]) -> Result<Vec<u8>> {
         let msg = sm::SecureMessage::decode(data)?;
 
-        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).expect("HMAC acepta cualquier llave");
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).expect("HMAC accepts any key");
         mac.update(&msg.header_and_body);
         mac.verify_slice(&msg.signature)
-            .map_err(|_| Error::Protocol("firma HMAC inválida".into()))?;
+            .map_err(|_| Error::Protocol("invalid HMAC signature".into()))?;
 
         let hb = sm::HeaderAndBody::decode(msg.header_and_body.as_slice())?;
         let iv = hb
             .header
             .iv
-            .ok_or_else(|| Error::Protocol("SecureMessage sin IV".into()))?;
+            .ok_or_else(|| Error::Protocol("SecureMessage without IV".into()))?;
         let plain = Aes256CbcDec::new_from_slices(&self.key, &iv)
-            .map_err(|_| Error::Protocol("IV de tamaño inválido".into()))?
+            .map_err(|_| Error::Protocol("invalid IV size".into()))?
             .decrypt_padded_vec_mut::<Pkcs7>(&hb.body)
-            .map_err(|_| Error::Protocol("relleno AES inválido".into()))?;
+            .map_err(|_| Error::Protocol("invalid AES padding".into()))?;
 
         let d2d = sg::DeviceToDeviceMessage::decode(plain.as_slice())?;
         self.seq += 1;
         if d2d.sequence_number != Some(self.seq) {
             return Err(Error::Protocol(format!(
-                "secuencia fuera de orden: esperaba {}, llegó {:?}",
+                "out-of-order sequence: expected {}, got {:?}",
                 self.seq, d2d.sequence_number
             )));
         }
@@ -326,13 +326,13 @@ mod tests {
 
         let mut s_enc = Encryptor::new(&server);
         let mut c_dec = Decryptor::new(&client);
-        for msg in [&b"hola"[..], b"", &[7u8; 1000][..]] {
+        for msg in [&b"hello"[..], b"", &[7u8; 1000][..]] {
             assert_eq!(c_dec.open(&s_enc.seal(msg)).unwrap(), msg);
         }
 
         let mut c_enc = Encryptor::new(&client);
         let mut s_dec = Decryptor::new(&server);
-        assert_eq!(s_dec.open(&c_enc.seal(b"adios")).unwrap(), b"adios");
+        assert_eq!(s_dec.open(&c_enc.seal(b"bye")).unwrap(), b"bye");
     }
 
     #[test]

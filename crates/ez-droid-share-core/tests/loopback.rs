@@ -1,5 +1,5 @@
-//! Prueba de punta a punta: una instancia le manda archivos a otra por
-//! localhost usando el protocolo completo (UKEY2, cifrado, payloads).
+//! End-to-end test: one instance sends files to another over localhost
+//! using the full protocol (UKEY2, encryption, payloads).
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -20,7 +20,7 @@ fn wait<T>(rx: &mpsc::Receiver<Event>, mut f: impl FnMut(&Event) -> Option<T>) -
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
-        let ev = rx.recv_timeout(left).expect("timeout esperando evento");
+        let ev = rx.recv_timeout(left).expect("timed out waiting for event");
         if let Some(v) = f(&ev) {
             return v;
         }
@@ -31,11 +31,11 @@ fn run_transfer(accept: bool) -> (Vec<Event>, Vec<Event>, tempdir::TempDirs) {
     let dirs = tempdir::TempDirs::new();
     let (rtx, rrx) = mpsc::channel();
     let (stx, srx) = mpsc::channel();
-    let receiver = start(config("Receptor", &dirs.recv), move |e| {
+    let receiver = start(config("Receiver", &dirs.recv), move |e| {
         let _ = rtx.send(e);
     })
     .unwrap();
-    let sender = start(config("Emisor", &dirs.send), move |e| {
+    let sender = start(config("Sender", &dirs.send), move |e| {
         let _ = stx.send(e);
     })
     .unwrap();
@@ -46,8 +46,8 @@ fn run_transfer(accept: bool) -> (Vec<Event>, Vec<Event>, tempdir::TempDirs) {
     });
 
     let files: Vec<_> = [
-        ("hola.txt", b"hola mundo".to_vec()),
-        ("grande.bin", vec![42u8; 1_300_000]),
+        ("hello.txt", b"hello world".to_vec()),
+        ("large.bin", vec![42u8; 1_300_000]),
     ]
     .into_iter()
     .map(|(name, data)| {
@@ -60,7 +60,7 @@ fn run_transfer(accept: bool) -> (Vec<Event>, Vec<Event>, tempdir::TempDirs) {
     sender.send(Command::Send {
         device: RemoteDevice {
             id: "test".into(),
-            name: "Receptor".into(),
+            name: "Receiver".into(),
             device_type: DeviceType::Laptop,
             addr: format!("127.0.0.1:{port}").parse().unwrap(),
         },
@@ -78,7 +78,7 @@ fn run_transfer(accept: bool) -> (Vec<Event>, Vec<Event>, tempdir::TempDirs) {
                 pins.0 = t.pin.clone();
             }
             if t.state == TransferState::AwaitingUser {
-                assert_eq!(t.peer_name, "Emisor");
+                assert_eq!(t.peer_name, "Sender");
                 assert_eq!(t.items.len(), 2);
                 receiver.send(Command::Respond { id: t.id, accept });
             }
@@ -103,7 +103,7 @@ fn run_transfer(accept: bool) -> (Vec<Event>, Vec<Event>, tempdir::TempDirs) {
         }
     }
     assert!(pins.0.is_some());
-    assert_eq!(pins.0, pins.1, "ambos lados deben mostrar el mismo PIN");
+    assert_eq!(pins.0, pins.1, "both sides must show the same PIN");
     (recv_events, send_events, dirs)
 }
 
@@ -123,9 +123,9 @@ fn transfer_accepted() {
     let (recv, send, dirs) = run_transfer(true);
     assert_eq!(last_state(&recv), TransferState::Done);
     assert_eq!(last_state(&send), TransferState::Done);
-    assert_eq!(std::fs::read(dirs.recv.join("hola.txt")).unwrap(), b"hola mundo");
+    assert_eq!(std::fs::read(dirs.recv.join("hello.txt")).unwrap(), b"hello world");
     assert_eq!(
-        std::fs::read(dirs.recv.join("grande.bin")).unwrap(),
+        std::fs::read(dirs.recv.join("large.bin")).unwrap(),
         vec![42u8; 1_300_000]
     );
 }

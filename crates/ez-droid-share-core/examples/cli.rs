@@ -1,12 +1,12 @@
-//! Herramienta de prueba sin interfaz gráfica.
+//! Headless test tool.
 //!
 //!   cargo run --example cli -- discover
-//!   cargo run --example cli -- send "<parte del nombre>" archivo1 [archivo2 ...]
-//!   cargo run --example cli -- receive [puerto] [carpeta]
+//!   cargo run --example cli -- send "<part of the name>" file1 [file2 ...]
+//!   cargo run --example cli -- receive [port] [folder]
 //!
-//! Con RUST_LOG=debug se ve todo el protocolo.
-//! Variables opcionales: EDS_NAME (nombre visible) y EDS_DEVICE_TYPE
-//! (phone, tablet, laptop) para simular otro dispositivo.
+//! Set RUST_LOG=debug to see the whole protocol.
+//! Optional variables: EDS_NAME (visible name) and EDS_DEVICE_TYPE
+//! (phone, tablet, laptop) to simulate another device.
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -27,7 +27,7 @@ fn main() {
     let dir = args
         .get(2)
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("eds-recibidos"));
+        .unwrap_or_else(|| std::env::temp_dir().join("eds-received"));
     let (tx, rx) = mpsc::channel();
     let handle = start(
         Config {
@@ -45,33 +45,30 @@ fn main() {
             let _ = tx.send(e);
         },
     )
-    .expect("no arrancó el servicio");
+    .expect("failed to start the service");
 
     match mode {
         "discover" => {
             handle.send(Command::StartDiscovery);
-            println!("Buscando 30 s… (pon el teléfono en Quick Share → recibir)");
+            println!("Searching for 30 s… (put the phone in Quick Share → receive)");
             let end = Instant::now() + Duration::from_secs(30);
             while let Ok(ev) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
                 print_event(&ev);
             }
         }
         "send" => {
-            let needle = args.get(1).expect("falta el nombre del destino").to_lowercase();
+            let needle = args.get(1).expect("missing target device name").to_lowercase();
             let files: Vec<PathBuf> = args[2..].iter().map(PathBuf::from).collect();
-            assert!(!files.is_empty(), "faltan archivos");
+            assert!(!files.is_empty(), "no files given");
             handle.send(Command::StartDiscovery);
-            println!("Buscando un dispositivo que contenga \"{needle}\"…");
+            println!("Looking for a device whose name contains \"{needle}\"…");
             let device = loop {
-                match rx
-                    .recv_timeout(Duration::from_secs(180))
-                    .expect("no apareció el dispositivo")
-                {
+                match rx.recv_timeout(Duration::from_secs(180)).expect("device not found") {
                     Event::DeviceFound(d) if d.name.to_lowercase().contains(&needle) => break d,
                     ev => print_event(&ev),
                 }
             };
-            println!("Enviando a {} ({})", device.name, device.addr);
+            println!("Sending to {} ({})", device.name, device.addr);
             handle.send(Command::Send { device, files });
             loop {
                 let ev = rx.recv().unwrap();
@@ -84,18 +81,18 @@ fn main() {
             }
         }
         "receive" => {
-            println!("Visible; guardando en {}. Ctrl+C para salir.", dir.display());
+            println!("Visible; saving to {}. Ctrl+C to quit.", dir.display());
             for ev in rx {
                 print_event(&ev);
                 if let Event::Transfer(t) = &ev {
                     if t.state == TransferState::AwaitingUser {
-                        println!("  → aceptando automáticamente (PIN {:?})", t.pin);
+                        println!("  → auto-accepting (PIN {:?})", t.pin);
                         handle.send(Command::Respond { id: t.id, accept: true });
                     }
                 }
             }
         }
-        other => eprintln!("modo desconocido: {other}"),
+        other => eprintln!("unknown mode: {other}"),
     }
 }
 

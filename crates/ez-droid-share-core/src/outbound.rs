@@ -1,4 +1,4 @@
-//! Envío: nos conectamos a un equipo descubierto y le mandamos archivos.
+//! Sending: we connect to a discovered device and send it files.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,10 +13,10 @@ use crate::frames::{self, Chunk, PayloadType, ResponseStatus};
 use crate::proto::share;
 use crate::service::{RemoteDevice, Shared};
 use crate::session::{self, AbortOnDrop, Incoming, SharedWriter};
-use crate::transfer::{Direction, Tracker, TransferItem, TransferState};
+use crate::transfer::{Direction, ItemKind, Tracker, TransferItem, TransferState};
 
 const CHUNK_SIZE: usize = 512 * 1024;
-/// Tiempo para que la persona del otro lado acepte.
+/// How long the person on the other side has to accept.
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct OutgoingFile {
@@ -49,7 +49,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "archivo".into());
+            .unwrap_or_else(|| "file".into());
         let mime = mime_guess::from_path(&path).first_or_octet_stream().to_string();
         let payload_id = frames::random_id();
         metadata.push(share::FileMetadata {
@@ -63,6 +63,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
         });
         tracker.t.items.push(TransferItem {
             name: name.clone(),
+            kind: ItemKind::File,
             size: meta.len(),
         });
         tracker.t.bytes_total += meta.len();
@@ -74,7 +75,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
         });
     }
     if files.is_empty() {
-        return Err(Error::Protocol("no hay archivos para enviar".into()));
+        return Err(Error::Protocol("no files to send".into()));
     }
     tracker.emit();
 
@@ -96,13 +97,13 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
 
     writer.lock().await.send_share(frames::paired_key_encryption()).await?;
 
-    // Negociación hasta que el otro lado acepte o rechace.
+    // Negotiate until the other side accepts or rejects.
     let mut intro_sent = false;
     let deadline = tokio::time::sleep(ACCEPT_TIMEOUT);
     tokio::pin!(deadline);
     loop {
         let msg = tokio::select! {
-            m = inbox.recv() => m.ok_or_else(|| Error::Protocol("la conexión se cerró".into()))??,
+            m = inbox.recv() => m.ok_or(Error::PeerClosed)??,
             _ = &mut deadline => {
                 let _ = writer.lock().await.send_share(frames::cancel()).await;
                 return Err(Error::Timeout);
@@ -110,11 +111,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
         };
         match msg {
             Incoming::KeepAlive { ack: false } => writer.lock().await.send(&frames::keep_alive(true)).await?,
-            Incoming::Disconnect => {
-                return Err(Error::Protocol(
-                    "el otro dispositivo cerró la conexión antes de aceptar".into(),
-                ))
-            }
+            Incoming::Disconnect => return Err(Error::PeerClosed),
             Incoming::PayloadCancelled => return Err(Error::Cancelled),
             Incoming::Bytes { data, .. } => {
                 let Some(frame) = frames::decode_share(&data) else {
@@ -140,12 +137,8 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
                         match status {
                             ResponseStatus::Accept => break,
                             ResponseStatus::Reject => return Err(Error::Rejected),
-                            ResponseStatus::NotEnoughSpace => {
-                                return Err(Error::Protocol("el otro equipo no tiene espacio suficiente".into()))
-                            }
-                            ResponseStatus::UnsupportedAttachmentType => {
-                                return Err(Error::Protocol("el otro equipo no acepta este tipo de archivo".into()))
-                            }
+                            ResponseStatus::NotEnoughSpace => return Err(Error::NotEnoughSpace),
+                            ResponseStatus::UnsupportedAttachmentType => return Err(Error::Unsupported),
                             ResponseStatus::TimedOut => return Err(Error::Timeout),
                             ResponseStatus::Unknown => {}
                         }
@@ -202,7 +195,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
 
     writer.lock().await.send(&frames::disconnection()).await?;
     tracker.set_state(TransferState::Done);
-    // Deja que el receptor termine de escribir antes de cerrar el socket.
+    // Let the receiver finish writing before closing the socket.
     let _ = tokio::time::timeout(Duration::from_secs(5), async {
         while let Some(Ok(msg)) = inbox.recv().await {
             if matches!(msg, Incoming::Disconnect) {
@@ -214,7 +207,7 @@ async fn send(shared: &Arc<Shared>, tracker: &mut Tracker, device: &RemoteDevice
     Ok(())
 }
 
-/// Atiende lo que haya llegado mientras mandamos trozos, sin bloquear.
+/// Handles whatever arrived while we send chunks, without blocking.
 async fn check_inbox(inbox: &mut mpsc::Receiver<Result<Incoming>>, writer: &SharedWriter) -> Result<()> {
     while let Ok(msg) = inbox.try_recv() {
         match msg? {

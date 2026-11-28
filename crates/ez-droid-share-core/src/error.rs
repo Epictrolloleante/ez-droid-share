@@ -1,21 +1,27 @@
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("error de red: {0}")]
+    #[error("network error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("mensaje mal formado: {0}")]
+    #[error("malformed message: {0}")]
     Decode(#[from] prost::DecodeError),
-    #[error("error de protocolo: {0}")]
+    #[error("protocol error: {0}")]
     Protocol(String),
     #[error("mDNS: {0}")]
     Mdns(String),
     #[error("Bluetooth: {0}")]
     Ble(String),
-    #[error("el otro dispositivo rechazó la transferencia")]
+    #[error("the other device declined the transfer")]
     Rejected,
-    #[error("transferencia cancelada")]
+    #[error("transfer cancelled")]
     Cancelled,
-    #[error("se agotó el tiempo de espera")]
+    #[error("timed out")]
     Timeout,
+    #[error("the other device doesn't have enough space")]
+    NotEnoughSpace,
+    #[error("the other device doesn't accept this type of content")]
+    Unsupported,
+    #[error("the other device closed the connection")]
+    PeerClosed,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -1,5 +1,5 @@
-//! API pública: arranca el servicio en su propio hilo con Tokio y se maneja
-//! con `Command`s; los cambios llegan como `Event`s.
+//! Public API: starts the service on its own Tokio thread; it is driven with
+//! `Command`s and changes arrive as `Event`s.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -24,15 +24,15 @@ pub struct Config {
     pub device_name: String,
     pub device_type: DeviceType,
     pub download_dir: PathBuf,
-    /// Puerto TCP para recibir. 0 = uno aleatorio.
+    /// TCP port for receiving. 0 = random.
     pub port: u16,
-    /// Si es visible para que otros nos manden archivos.
+    /// Whether we're visible so others can send us files.
     pub visible: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteDevice {
-    /// Nombre completo del servicio mDNS; identifica al dispositivo.
+    /// Full mDNS service name; identifies the device.
     pub id: String,
     pub name: String,
     pub device_type: DeviceType,
@@ -41,16 +41,33 @@ pub struct RemoteDevice {
 
 #[derive(Clone, Debug)]
 pub enum Event {
-    /// El servicio está escuchando en este puerto.
+    /// The service is listening on this port.
     Listening {
         port: u16,
     },
     DeviceFound(RemoteDevice),
     DeviceLost(String),
     Transfer(Transfer),
-    /// Aviso informativo (p. ej. "no se pudo activar el Bluetooth").
-    Notice(String),
-    Error(String),
+    /// Something the user should know about (structured, so the UI can translate it).
+    Notice(Notice),
+}
+
+#[derive(Clone, Debug)]
+pub enum Notice {
+    /// The configured port was busy; a random one is used instead.
+    PortUnavailable { requested: u16, error: String },
+    /// The BLE wake-up beacon couldn't start (Bluetooth off, no adapter…).
+    BluetoothUnavailable(String),
+    /// Couldn't announce ourselves on the network.
+    AdvertiseFailed(String),
+    /// The service stopped because of an unrecoverable error.
+    Fatal(String),
+}
+
+impl Notice {
+    pub fn is_error(&self) -> bool {
+        matches!(self, Self::AdvertiseFailed(_) | Self::Fatal(_))
+    }
 }
 
 #[derive(Debug)]
@@ -62,7 +79,7 @@ pub enum Command {
         device: RemoteDevice,
         files: Vec<PathBuf>,
     },
-    /// Respuesta del usuario a una transferencia entrante.
+    /// The user's answer to an incoming transfer.
     Respond {
         id: u64,
         accept: bool,
@@ -71,7 +88,7 @@ pub enum Command {
     Shutdown,
 }
 
-/// Se puede clonar libremente; para detener el servicio manda `Command::Shutdown`.
+/// Freely cloneable; send `Command::Shutdown` to stop the service.
 #[derive(Clone)]
 pub struct Handle {
     tx: mpsc::UnboundedSender<Command>,
@@ -132,7 +149,7 @@ impl Shared {
     }
 }
 
-/// Arranca el servicio. `on_event` se llama desde el hilo del servicio.
+/// Starts the service. `on_event` is called from the service thread.
 pub fn start(config: Config, on_event: impl Fn(Event) + Send + Sync + 'static) -> Result<Handle> {
     let (tx, rx) = mpsc::unbounded_channel();
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -154,7 +171,7 @@ pub fn start(config: Config, on_event: impl Fn(Event) + Send + Sync + 'static) -
         .spawn(move || {
             runtime.block_on(async move {
                 if let Err(e) = run(shared.clone(), rx).await {
-                    shared.publish(Event::Error(e.to_string()));
+                    shared.publish(Event::Notice(Notice::Fatal(e.to_string())));
                 }
             });
         })?;
@@ -170,9 +187,10 @@ async fn listen(shared: &Arc<Shared>, port: u16) -> Result<Listener> {
     let listener = match TcpListener::bind(("0.0.0.0", port)).await {
         Ok(l) => l,
         Err(e) if port != 0 => {
-            shared.publish(Event::Notice(format!(
-                "No se pudo usar el puerto {port} ({e}); se usará uno aleatorio."
-            )));
+            shared.publish(Event::Notice(Notice::PortUnavailable {
+                requested: port,
+                error: e.to_string(),
+            }));
             TcpListener::bind(("0.0.0.0", 0)).await?
         }
         Err(e) => return Err(e.into()),
@@ -183,13 +201,13 @@ async fn listen(shared: &Arc<Shared>, port: u16) -> Result<Listener> {
         loop {
             match listener.accept().await {
                 Ok((stream, peer)) => {
-                    tracing::info!(%peer, "conexión entrante");
+                    tracing::info!(%peer, "incoming connection");
                     let id = s.new_id();
                     let handle = tokio::spawn(inbound::run(s.clone(), id, stream, peer));
                     s.track(id, handle);
                 }
                 Err(e) => {
-                    tracing::warn!("accept falló: {e}");
+                    tracing::warn!("accept failed: {e}");
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 }
             }
@@ -205,7 +223,7 @@ fn refresh_advertisement(shared: &Shared, mdns: &mut Mdns, advert: &unicast::Sha
         match mdns.advertise(&shared.endpoint_id, &shared.my_endpoint_info(), port) {
             Ok(ad) => Some(ad),
             Err(e) => {
-                shared.publish(Event::Error(format!("No se pudo anunciar en la red: {e}")));
+                shared.publish(Event::Notice(Notice::AdvertiseFailed(e.to_string())));
                 None
             }
         }
@@ -269,9 +287,7 @@ async fn run(shared: Arc<Shared>, mut rx: mpsc::UnboundedReceiver<Command>) -> R
                 let beacon = match ble::start_beacon().await {
                     Ok(b) => Some(b),
                     Err(e) => {
-                        shared.publish(Event::Notice(format!(
-                            "Sin señal Bluetooth ({e}). Los teléfonos Android solo aparecen si tienen Quick Share abierto en modo recibir."
-                        )));
+                        shared.publish(Event::Notice(Notice::BluetoothUnavailable(e.to_string())));
                         None
                     }
                 };
@@ -311,7 +327,7 @@ async fn run(shared: Arc<Shared>, mut rx: mpsc::UnboundedReceiver<Command>) -> R
 
     *advert.lock().unwrap() = None;
     mdns.unadvertise();
-    // Da tiempo a que salga el "goodbye" de mDNS.
+    // Give the mDNS "goodbye" time to go out.
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     Ok(())
 }

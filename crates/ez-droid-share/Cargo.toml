@@ -2,7 +2,7 @@
 name = "ez-droid-share"
 version.workspace = true
 license.workspace = true
-description = "App gráfica para enviar y recibir archivos por Quick Share en Linux"
+description = "Desktop app to send and receive files via Quick Share on Linux"
 edition.workspace = true
 
 [dependencies]

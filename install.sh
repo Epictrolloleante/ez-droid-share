@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Instala ez-droid-share para el usuario actual (sin sudo):
-#   - binario en ~/.local/bin
-#   - ícono y lanzador en el menú de aplicaciones
-#   - arranque automático al iniciar sesión (se puede desactivar en Ajustes)
+# Installs ez-droid-share for the current user (no sudo):
+#   - binary in ~/.local/bin
+#   - icon and launcher in the applications menu
+#   - autostart on login (can be disabled in Settings)
 #
-# Uso: ./install.sh            compila e instala
-#      ./install.sh --uninstall  lo quita todo (menos tus ajustes)
+# Usage: ./install.sh              build and install
+#        ./install.sh --uninstall  remove everything (except your settings)
 set -euo pipefail
 
 APP=ez-droid-share
@@ -24,16 +24,16 @@ if [[ "${1:-}" == "--uninstall" ]]; then
           "$DATA_DIR/icons/hicolor/scalable/apps/$APP.svg" \
           "$DATA_DIR/icons/hicolor/256x256/apps/$APP.png" \
           "$CONFIG_DIR/autostart/$APP.desktop"
-    info "Desinstalado. Tus ajustes siguen en $CONFIG_DIR/$APP/ (bórralos si quieres)."
+    info "Uninstalled. Your settings are still in $CONFIG_DIR/$APP/ (delete them if you want)."
     exit 0
 fi
 
-command -v cargo >/dev/null || { warn "Necesitas Rust: https://rustup.rs (o 'sudo pacman -S rust')"; exit 1; }
+command -v cargo >/dev/null || { warn "Rust is required: https://rustup.rs (or 'sudo pacman -S rust')"; exit 1; }
 
-info "Compilando (release)…"
+info "Building (release)…"
 cargo build --release --manifest-path "$ROOT/Cargo.toml" -p "$APP"
 
-info "Instalando en $BIN_DIR"
+info "Installing to $BIN_DIR"
 install -Dm755 "$ROOT/target/release/$APP" "$BIN_DIR/$APP"
 install -Dm644 "$ROOT/assets/$APP.svg" "$DATA_DIR/icons/hicolor/scalable/apps/$APP.svg"
 install -Dm644 "$ROOT/assets/$APP.png" "$DATA_DIR/icons/hicolor/256x256/apps/$APP.png"
@@ -42,40 +42,40 @@ sed "s|^Exec=.*|Exec=$BIN_DIR/$APP|" "$ROOT/packaging/$APP.desktop" \
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA_DIR/applications" 2>/dev/null || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$DATA_DIR/icons/hicolor" 2>/dev/null || true
 
-# Arranque automático: la app mantiene este archivo sincronizado con su ajuste
-# "Abrir al iniciar sesión"; aquí solo lo creamos la primera vez.
+# Autostart: the app keeps this file in sync with its "Open at login"
+# setting; here we only create it the first time.
 if [[ ! -f "$CONFIG_DIR/$APP/config.toml" || -f "$CONFIG_DIR/autostart/$APP.desktop" ]]; then
     mkdir -p "$CONFIG_DIR/autostart"
     cat > "$CONFIG_DIR/autostart/$APP.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$APP
-Comment=Recibe archivos por Quick Share en segundo plano
+Comment=Receive files via Quick Share in the background
 Exec="$BIN_DIR/$APP" --background
 Icon=$APP
 Terminal=false
 X-GNOME-Autostart-enabled=true
 X-KDE-autostart-after=panel
 EOF
-    info "Arranque automático activado (puedes desactivarlo en Ajustes)."
+    info "Autostart enabled (you can turn it off in Settings)."
 fi
 
-# Firewall: el teléfono necesita conectarse al puerto de recepción.
+# Firewall: the phone needs to connect to the receiving port.
 PORT=$(grep -oP '^port\s*=\s*\K\d+' "$CONFIG_DIR/$APP/config.toml" 2>/dev/null || echo 9310)
 if command -v ufw >/dev/null && systemctl is-active -q ufw 2>/dev/null; then
-    warn "ufw está activo. Para poder RECIBIR archivos abre el puerto $PORT:"
+    warn "ufw is active. To RECEIVE files, open port $PORT:"
     echo "      sudo ufw allow $PORT/tcp && sudo ufw allow 5353/udp"
 elif command -v firewall-cmd >/dev/null && systemctl is-active -q firewalld 2>/dev/null; then
-    warn "firewalld está activo. Para poder RECIBIR archivos abre el puerto $PORT:"
+    warn "firewalld is active. To RECEIVE files, open port $PORT:"
     echo "      sudo firewall-cmd --permanent --add-port=$PORT/tcp --add-service=mdns && sudo firewall-cmd --reload"
 fi
 
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) warn "$BIN_DIR no está en tu PATH; agrégalo para poder escribir '$APP' en la terminal." ;;
+    *) warn "$BIN_DIR is not in your PATH; add it to run '$APP' from a terminal." ;;
 esac
 
-info "Iniciando $APP en la bandeja del sistema…"
+info "Starting $APP in the system tray…"
 pkill -x "$APP" 2>/dev/null || true
 nohup "$BIN_DIR/$APP" --background >/dev/null 2>&1 &
-info "¡Listo! Búscalo en el menú de aplicaciones como «ez-droid-share»."
+info "Done! Find it in the applications menu as \"ez-droid-share\"."

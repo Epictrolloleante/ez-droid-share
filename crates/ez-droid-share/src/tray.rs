@@ -1,9 +1,11 @@
-//! Ícono en la bandeja del sistema (StatusNotifierItem, el estándar de KDE
-//! que también soportan GNOME con AppIndicator, XFCE, etc.).
+//! System tray icon (StatusNotifierItem: KDE's standard, also supported by
+//! GNOME with AppIndicator, XFCE, Cinnamon and others).
 
 use std::sync::mpsc::Sender;
 
 use ksni::blocking::TrayMethods;
+
+use crate::i18n::Strings;
 
 #[derive(Debug, Clone, Copy)]
 pub enum TrayMsg {
@@ -16,12 +18,13 @@ pub struct Tray {
     tx: Sender<TrayMsg>,
     ctx: egui::Context,
     pub visible: bool,
+    pub strings: &'static Strings,
 }
 
 impl Tray {
     fn send(&self, msg: TrayMsg) {
         let _ = self.tx.send(msg);
-        // Despierta a eframe aunque la ventana esté oculta (llama a `App::logic`).
+        // Wakes eframe up even while the window is hidden (runs `App::logic`).
         self.ctx.request_repaint();
     }
 }
@@ -40,11 +43,11 @@ impl ksni::Tray for Tray {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        // Respaldo por si el tema de íconos no tiene "ez-droid-share" instalado.
+        // Fallback in case the icon theme doesn't have "ez-droid-share" installed.
         static PNG: &[u8] = include_bytes!("../../../assets/ez-droid-share.png");
         match eframe::icon_data::from_png_bytes(PNG) {
             Ok(icon) => {
-                // ksni espera ARGB32 en orden de red.
+                // ksni expects ARGB32 in network byte order.
                 let data = icon
                     .rgba
                     .chunks_exact(4)
@@ -64,9 +67,9 @@ impl ksni::Tray for Tray {
         ksni::ToolTip {
             title: "ez-droid-share".into(),
             description: if self.visible {
-                "Visible para dispositivos cercanos"
+                self.strings.tray_tip_visible
             } else {
-                "Oculto"
+                self.strings.tray_tip_hidden
             }
             .into(),
             ..Default::default()
@@ -81,14 +84,14 @@ impl ksni::Tray for Tray {
         use ksni::menu::*;
         vec![
             StandardItem {
-                label: "Abrir".into(),
+                label: self.strings.tray_open.into(),
                 icon_name: "window-new".into(),
                 activate: Box::new(|t: &mut Self| t.send(TrayMsg::Show)),
                 ..Default::default()
             }
             .into(),
             CheckmarkItem {
-                label: "Visible para otros".into(),
+                label: self.strings.tray_visible.into(),
                 checked: self.visible,
                 activate: Box::new(|t: &mut Self| t.send(TrayMsg::ToggleVisible)),
                 ..Default::default()
@@ -96,7 +99,7 @@ impl ksni::Tray for Tray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Salir".into(),
+                label: self.strings.tray_quit.into(),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|t: &mut Self| t.send(TrayMsg::Quit)),
                 ..Default::default()
@@ -106,11 +109,23 @@ impl ksni::Tray for Tray {
     }
 }
 
-pub fn spawn(tx: Sender<TrayMsg>, ctx: egui::Context, visible: bool) -> Option<ksni::blocking::Handle<Tray>> {
-    match (Tray { tx, ctx, visible }).spawn() {
+pub fn spawn(
+    tx: Sender<TrayMsg>,
+    ctx: egui::Context,
+    visible: bool,
+    strings: &'static Strings,
+) -> Option<ksni::blocking::Handle<Tray>> {
+    match (Tray {
+        tx,
+        ctx,
+        visible,
+        strings,
+    })
+    .spawn()
+    {
         Ok(handle) => Some(handle),
         Err(e) => {
-            tracing::warn!("no se pudo crear el ícono de la bandeja: {e}");
+            tracing::warn!("couldn't create the tray icon: {e}");
             None
         }
     }

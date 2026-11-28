@@ -1,4 +1,4 @@
-//! Marco TCP (prefijo de longitud) y constructores de los mensajes protobuf.
+//! TCP framing (length prefix) and protobuf message builders.
 
 use prost::Message;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -8,14 +8,14 @@ use crate::endpoint::EndpointInfo;
 use crate::error::{Error, Result};
 use crate::proto::{conn, share};
 
-/// Tope por mensaje. Los trozos de archivo son de 512 KiB, así que sobra.
+/// Per-message limit. File chunks are 512 KiB, so this is plenty.
 pub const MAX_FRAME: usize = 8 * 1024 * 1024;
 
-/// Cada mensaje viaja como `u32` big-endian con la longitud + el protobuf.
+/// Each message is sent as a big-endian `u32` length + the protobuf.
 pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> Result<Vec<u8>> {
     let len = r.read_u32().await? as usize;
     if len > MAX_FRAME {
-        return Err(Error::Protocol(format!("mensaje demasiado grande ({len} bytes)")));
+        return Err(Error::Protocol(format!("message too large ({len} bytes)")));
     }
     let mut buf = vec![0u8; len];
     r.read_exact(&mut buf).await?;
@@ -29,13 +29,13 @@ pub async fn write_frame<W: AsyncWrite + Unpin>(w: &mut W, data: &[u8]) -> Resul
     Ok(())
 }
 
-/// ID positivo aleatorio para payloads y archivos.
+/// Random positive ID for payloads and files.
 pub fn random_id() -> i64 {
     (rand::random::<u64>() >> 1) as i64
 }
 
 // ---------------------------------------------------------------------------
-// Capa Nearby Connections (OfflineFrame)
+// Nearby Connections layer (OfflineFrame)
 // ---------------------------------------------------------------------------
 
 use conn::v1_frame::FrameType as ConnType;
@@ -64,7 +64,7 @@ pub fn connection_request(endpoint_id: &str, info: &EndpointInfo) -> conn::Offli
     })
 }
 
-#[allow(deprecated)] // `status` está obsoleto pero Android aún lo lee.
+#[allow(deprecated)] // `status` is deprecated but Android still reads it.
 pub fn connection_response_accept() -> conn::OfflineFrame {
     offline(ConnType::ConnectionResponse, |v1| {
         v1.connection_response = Some(conn::ConnectionResponseFrame {
@@ -130,7 +130,7 @@ pub fn payload_chunk(c: Chunk<'_>) -> conn::OfflineFrame {
 }
 
 // ---------------------------------------------------------------------------
-// Capa Nearby Sharing (Frame), viaja dentro de payloads BYTES
+// Nearby Sharing layer (Frame), carried inside BYTES payloads
 // ---------------------------------------------------------------------------
 
 use share::v1_frame::FrameType as ShareType;
@@ -148,8 +148,8 @@ fn share_frame(kind: ShareType, fill: impl FnOnce(&mut share::V1Frame)) -> Vec<u
     .encode_to_vec()
 }
 
-/// Sin cuenta de Google no hay certificados reales que firmar; Android acepta
-/// valores aleatorios y luego un `PairedKeyResult` con estado `UNABLE`.
+/// Without a Google account there are no real certificates to sign; Android
+/// accepts random values followed by a `PairedKeyResult` with status `UNABLE`.
 pub fn paired_key_encryption() -> Vec<u8> {
     share_frame(ShareType::PairedKeyEncryption, |v1| {
         v1.paired_key_encryption = Some(share::PairedKeyEncryptionFrame {
@@ -197,7 +197,7 @@ pub fn decode_share(data: &[u8]) -> Option<share::V1Frame> {
     share::Frame::decode(data).ok()?.v1
 }
 
-/// Tipo de archivo que Android usa para el ícono.
+/// File type Android uses to pick the icon.
 pub fn file_kind_for_mime(mime: &str) -> share::file_metadata::Type {
     use share::file_metadata::Type;
     match mime.split('/').next().unwrap_or_default() {

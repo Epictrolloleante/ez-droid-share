@@ -1,4 +1,4 @@
-//! Estado de una transferencia que se reporta a la interfaz.
+//! Transfer state reported to the UI.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,15 +17,41 @@ pub enum Direction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransferState {
     Connecting,
-    /// Entrante: esperando que el usuario acepte o rechace.
+    /// Incoming: waiting for the user to accept or reject.
     AwaitingUser,
-    /// Saliente: esperando que el otro equipo acepte.
+    /// Outgoing: waiting for the other device to accept.
     AwaitingPeer,
     InProgress,
     Done,
     Rejected,
     Cancelled,
-    Failed(String),
+    Failed(FailReason),
+}
+
+/// Why a transfer failed. Structured so the UI can show it in any language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FailReason {
+    Timeout,
+    NotEnoughSpace,
+    Unsupported,
+    PeerClosed,
+    /// Connection problem (details in English, for logs or the curious).
+    Network(String),
+    /// Anything else, with technical details in English.
+    Other(String),
+}
+
+impl From<&Error> for FailReason {
+    fn from(e: &Error) -> Self {
+        match e {
+            Error::Timeout => Self::Timeout,
+            Error::NotEnoughSpace => Self::NotEnoughSpace,
+            Error::Unsupported => Self::Unsupported,
+            Error::PeerClosed => Self::PeerClosed,
+            Error::Io(io) => Self::Network(io.to_string()),
+            other => Self::Other(other.to_string()),
+        }
+    }
 }
 
 impl TransferState {
@@ -34,9 +60,21 @@ impl TransferState {
     }
 }
 
+/// What an item in a transfer is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemKind {
+    File,
+    Text,
+    Link,
+    PhoneNumber,
+    Address,
+}
+
 #[derive(Clone, Debug)]
 pub struct TransferItem {
+    /// File name; empty for text items (use `kind` to label them).
     pub name: String,
+    pub kind: ItemKind,
     pub size: u64,
 }
 
@@ -62,7 +100,7 @@ pub struct Transfer {
     pub state: TransferState,
 }
 
-/// Mantiene el estado y lo publica (limitando la frecuencia del progreso).
+/// Holds the state and publishes it (rate-limiting progress updates).
 pub(crate) struct Tracker {
     shared: Arc<Shared>,
     pub t: Transfer,
@@ -114,8 +152,8 @@ impl Tracker {
             Err(Error::Rejected) => TransferState::Rejected,
             Err(Error::Cancelled) => TransferState::Cancelled,
             Err(e) => {
-                tracing::warn!(id = self.t.id, "transferencia fallida: {e}");
-                TransferState::Failed(e.to_string())
+                tracing::warn!(id = self.t.id, "transfer failed: {e}");
+                TransferState::Failed(FailReason::from(&e))
             }
         };
         self.set_state(state);
