@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ez-droid-share
+GenericName=Quick Share para Linux
+Comment=Envía y recibe archivos con teléfonos Android usando Quick Share
+Exec=ez-droid-share
+Icon=ez-droid-share
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+Keywords=quick share;nearby share;android;transferir;archivos;compartir;
+StartupWMClass=ez-droid-share

@@ -1,0 +1,40 @@
+[package]
+name = "ez-droid-share-core"
+description = "Implementación del protocolo Quick Share (Nearby Share) para Linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["ble"]
+# Señal BLE que "despierta" a los Android cercanos al enviar (requiere BlueZ).
+ble = ["dep:bluer"]
+
+[dependencies]
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["full"] }
+prost = "0.14"
+bytes = "1"
+# Cripto: se fijan las series estables de RustCrypto (API conocida y auditada).
+p256 = { version = "0.13", features = ["ecdh"] }
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+rand = "0.8"
+base64 = "0.22"
+mdns-sd = "0.22"
+if-addrs = "0.15"
+socket2 = { version = "0.5", features = ["all"] }
+hostname = "0.4"
+mime_guess = "2"
+bluer = { version = "0.17", features = ["bluetoothd"], optional = true }
+
+[build-dependencies]
+prost-build = "0.14"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

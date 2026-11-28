@@ -1,0 +1,21 @@
+[package]
+name = "ez-droid-share"
+version.workspace = true
+license.workspace = true
+description = "App gráfica para enviar y recibir archivos por Quick Share en Linux"
+edition.workspace = true
+
+[dependencies]
+ez-droid-share-core = { path = "../ez-droid-share-core" }
+directories = "6.0.0"
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11", "glow"] }
+egui = "0.37.0"
+notify-rust = "4.19.0"
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
+toml = "1.2.3"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+ksni = { version = "0.3.8", features = ["blocking"] }
+open = "5.4.5"
